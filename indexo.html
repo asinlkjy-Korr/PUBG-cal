@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUBG Mortar / Distance Calculator</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232d; --line:#2a323d;
+    --accent:#f0a020; --accent2:#ffce4d; --text:#e6edf3; --muted:#8b97a7;
+    --good:#3fb950;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Roboto,system-ui,sans-serif}
+  html,body{height:100%;background:var(--bg);color:var(--text);overflow:hidden}
+  #app{display:flex;height:100vh;width:100vw}
+  svg.ic{width:16px;height:16px;flex:0 0 16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ---------- SIDEBAR ---------- */
+  #sidebar{
+    width:260px;flex:0 0 260px;background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;padding:16px 12px;gap:6px;overflow-y:auto;overflow-x:hidden;
+  }
+  #sidebar h1{font-size:15px;letter-spacing:.5px;margin-bottom:2px;display:flex;align-items:center;gap:8px}
+  #sidebar h1 svg.ic{width:20px;height:20px;color:var(--accent)}
+  #sidebar .sub{font-size:11px;color:var(--muted);margin-bottom:14px}
+  .sec-label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:10px 4px 6px}
+  .map-btn{
+    display:flex;justify-content:space-between;align-items:center;
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:9px 12px;cursor:pointer;font-size:13px;transition:.15s;
+  }
+  .map-btn:hover{border-color:var(--accent);background:#222b36}
+  .map-btn.active{border-color:var(--accent);background:#2a2417;color:var(--accent2)}
+  .map-btn small{color:var(--muted);font-size:11px}
+  .map-btn.active small{color:var(--accent)}
+
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:13px;margin-top:4px}
+  .switch{position:relative;width:40px;height:22px}
+  .switch input{display:none}
+  .slider{position:absolute;inset:0;background:#3a434f;border-radius:20px;cursor:pointer;transition:.2s}
+  .slider:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  .switch input:checked + .slider{background:var(--accent)}
+  .switch input:checked + .slider:before{transform:translateX(18px)}
+
+  .btn{
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);
+    padding:10px;cursor:pointer;font-size:13px;transition:.15s;
+  }
+  .btn:hover{border-color:var(--accent);color:var(--accent2)}
+  .report{font-size:10px;color:var(--muted);text-align:center;line-height:1.5;padding:0 4px}
+  .report a{color:#4ea3ff;cursor:pointer;text-decoration:none;font-weight:600}
+  .report a:hover{text-decoration:underline}
+  .support{text-align:center;padding-top:8px}
+  .support a{display:inline-flex;align-items:center;gap:5px;color:#ff5e9c;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer}
+  .support a:hover{text-decoration:underline}
+  .support svg{width:14px;height:14px;flex:0 0 auto}
+  .credit{font-size:10px;color:var(--muted);text-align:center;padding-top:8px}
+
+  /* ---------- MAIN ---------- */
+  #main{flex:1;position:relative;overflow:hidden;background:#0a0d12}
+  canvas{display:block;width:100%;height:100%;cursor:crosshair}
+
+  #hud{
+    position:absolute;top:14px;left:50%;transform:translateX(-50%);
+    background:rgba(16,20,26,.85);backdrop-filter:blur(6px);
+    border:1px solid var(--line);border-radius:10px;padding:10px 22px;text-align:center;
+    box-shadow:0 4px 20px rgba(0,0,0,.4)
+  }
+  #hud .lbl{font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+  #hud .val{font-size:26px;font-weight:700;color:var(--accent2);line-height:1.1}
+  #hud .hint{font-size:10px;color:var(--muted);margin-top:3px}
+  #hudLoading{min-width:200px}
+  #hudLoading .load-title{font-size:22px;font-weight:700;color:var(--accent2);letter-spacing:.5px;line-height:1.15}
+  #hudLoading .load-sub{font-size:11px;color:var(--muted);margin-top:4px}
+  .load-dots::after{content:"";animation:loadDots 1.2s steps(4,end) infinite}
+  @keyframes loadDots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}100%{content:""}}
+
+  #zoombar{
+    position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:2px;
+    background:rgba(16,20,26,.9);backdrop-filter:blur(6px);
+    border:1px solid var(--line);border-radius:10px;padding:5px;
+    box-shadow:0 4px 20px rgba(0,0,0,.4)
+  }
+  #zoombar button{
+    width:38px;height:34px;background:transparent;border:none;color:var(--text);
+    cursor:pointer;border-radius:6px;transition:.15s;display:flex;align-items:center;justify-content:center
+  }
+  #zoombar button:hover{background:#2a323d;color:var(--accent2)}
+  #zoompct{min-width:62px;text-align:center;font-size:14px;font-weight:600;cursor:pointer}
+  #zoompct:hover{color:var(--accent2)}
+
+  /* ---------- MINI WINDOW (Picture-in-Picture) ---------- */
+  #pipBtn{position:absolute;top:14px;right:14px;padding:8px 12px;background:rgba(16,20,26,.9);backdrop-filter:blur(6px);
+    box-shadow:0 4px 20px rgba(0,0,0,.4);font-weight:600}
+  #pipBar{display:none}
+  #pipHolder{display:none;flex:1;align-items:center;justify-content:center;flex-direction:column;gap:14px;
+    background:#0a0d12;color:var(--muted);font-size:14px;text-align:center;padding:20px}
+  #pipHolder svg.ic{width:42px;height:42px;color:var(--accent)}
+  body.pip-open #pipHolder{display:flex}
+
+  /* внутри мини-окна */
+  body.pip #main{position:fixed;inset:0}
+  body.pip #pipBtn{display:none}
+  body.pip #pipBar{display:flex;position:absolute;top:8px;left:8px;gap:6px;align-items:center}
+  body.pip #pipBar select{background:rgba(16,20,26,.9);color:var(--text);border:1px solid var(--line);border-radius:8px;
+    padding:6px 8px;font-size:13px;cursor:pointer;outline:none}
+  body.pip #pipBar select:hover{border-color:var(--accent)}
+  body.pip #hud{top:8px;left:auto;right:8px;transform:none;padding:4px 12px}
+  body.pip #hud .hint, body.pip #hud .lbl{display:none}
+  body.pip #hud .val{font-size:22px}
+  body.pip #hudLoading{min-width:0}
+  body.pip #hudLoading .load-title{font-size:14px}
+  body.pip #zoombar{bottom:8px;padding:3px}
+  body.pip #zoombar button{width:30px;height:28px}
+  body.pip #zoompct{min-width:52px;font-size:12px}
+  /* кнопка «свернуть» на левом краю мини-окна */
+  #pipMini,#pipExpand{display:none}
+  body.pip #pipMini{display:flex;align-items:center;justify-content:center;position:absolute;left:8px;top:50%;transform:translateY(-50%);
+    width:34px;height:34px;padding:0;background:rgba(16,20,26,.9);border:1px solid transparent;border-radius:8px;
+    color:var(--text);cursor:pointer;transition:.15s;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  body.pip #pipMini:hover{color:var(--accent2);border-color:var(--accent)}
+  body.pip #pipMini svg.ic{width:20px;height:20px;flex-basis:20px}
+  /* свёрнутое состояние: вместо карты — кнопка «Развернуть» и последняя дистанция */
+  body.pip.mini #main > :not(#pipExpand){display:none !important}
+  body.pip.mini #pipExpand{display:flex;position:fixed;inset:0;align-items:center;justify-content:center;gap:12px;
+    background:var(--panel);color:var(--text);cursor:pointer;border:none;padding:0 12px}
+  body.pip.mini #pipExpand:hover{background:#222b36;color:var(--accent2)}
+  #pipExpand svg.ic{width:30px;height:30px;flex-basis:30px;color:var(--accent)}
+  #pipExpand .txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
+  #t-pipExpand{font-size:16px;font-weight:600}
+  #pipDist{font-size:13px;font-weight:700;color:var(--accent2)}
+  #pipDist:empty{display:none}
+
+
+  /* ---------- HELP ---------- */
+  #helpBtn{margin-left:auto;width:28px;height:28px;flex:0 0 28px;padding:0;border-radius:50%;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;background:#2a2417;border:1.5px solid var(--accent);color:var(--accent2);transition:.15s}
+  #helpBtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #helpBtn:hover{background:var(--accent);color:#1a1405}
+  /* мигает, пока человек ни разу не открыл помощь */
+  #helpBtn.pulse{animation:helpPulse 1.6s ease-out infinite}
+  @keyframes helpPulse{
+    0%{box-shadow:0 0 0 0 rgba(240,160,32,.75);background:#3a2c10}
+    50%{background:#5a4012}
+    70%{box-shadow:0 0 0 9px rgba(240,160,32,0);background:#3a2c10}
+    100%{box-shadow:0 0 0 0 rgba(240,160,32,0);background:#3a2c10}
+  }
+
+  #helpModal{display:none;position:fixed;inset:0;z-index:50;background:rgba(5,7,10,.72);backdrop-filter:blur(3px);
+    align-items:center;justify-content:center;padding:24px}
+  #helpModal.open{display:flex}
+  .help-panel{width:min(560px,100%);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:18px 20px 20px}
+  .help-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .help-head h2{font-size:17px;font-weight:600;flex:1}
+  .help-back,.help-close{display:flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);cursor:pointer;font-size:13px;padding:6px 10px;transition:.15s}
+  .help-close{padding:6px}
+  .help-back:hover,.help-close:hover{border-color:var(--accent);color:var(--accent2)}
+  .help-back{display:none}
+  #helpModal.topic .help-back{display:flex}
+  .help-list{display:flex;flex-direction:column;gap:8px}
+  #helpModal.topic .help-list{display:none}
+  .help-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:14px 16px;color:var(--text);cursor:pointer;transition:.15s}
+  .help-item:hover{border-color:var(--accent);background:#222b36}
+  .help-ico{width:40px;height:40px;flex:0 0 40px;border-radius:10px;background:#2a2417;color:var(--accent);display:flex;align-items:center;justify-content:center}
+  .help-ico svg.ic{width:22px;height:22px;flex-basis:22px}
+  .help-txt{flex:1;display:flex;flex-direction:column;gap:3px}
+  .help-txt b{font-size:15px;font-weight:600}
+  .help-txt small{font-size:12px;color:var(--muted)}
+  .help-chev{color:var(--muted)}
+  #helpModal.topic .help-panel{width:min(980px,100%)}
+  .help-topic{display:none}
+  #helpModal.topic .help-topic{display:block}
+  .help-topic video{display:block;width:100%;border-radius:10px;background:#000;border:1px solid var(--line)}
+  .help-topic ol{margin:14px 0 0 20px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45}
+  .help-topic ol b{color:var(--accent2);font-weight:600}
+
+  #langBar{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px;margin-top:auto;margin-bottom:60px;padding-top:14px}
+  .flag{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;opacity:.5;transition:.15s}
+  .flag:hover{opacity:1}
+  .flag.active{opacity:1}
+  .flag svg{width:24px;height:24px;border-radius:4px;border:1px solid #2a323d;display:block}
+  .flag.active svg{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .flag span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .flag.active span{color:var(--accent2)}
+
+  .flag::after{content:attr(data-name);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%) translateY(4px);
+    background:#0a0d12;color:var(--text);border:1px solid var(--line);border-radius:6px;
+    padding:4px 8px;font-size:11px;white-space:nowrap;pointer-events:none;
+    opacity:0;transition:opacity .15s,transform .15s;transition-delay:0s;z-index:20;
+    box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  .flag::before{content:"";position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%) translateY(4px);
+    border:5px solid transparent;border-top-color:var(--line);opacity:0;transition:opacity .15s,transform .15s;transition-delay:0s;pointer-events:none;z-index:20}
+  .flag:hover::after,.flag:hover::before{opacity:1;transform:translateX(-50%) translateY(0);transition-delay:.9s}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <h1>
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="1" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="1" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="23" y2="12"/></svg>
+      MORTAR CALC
+      <button id="helpBtn" class="pulse"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="7.2" r="1.4" fill="currentColor" stroke="none"/><path d="M10 10.5h2.4v6.5M10 17h4.6"/></svg></button>
+    </h1>
+    <div class="sub" id="t-sub">PUBG distance & grid tool</div>
+
+    <div class="sec-label" id="t-maps">Карты</div>
+    <div id="mapList"></div>
+
+    <div class="sec-label" id="t-settings">Настройки</div>
+    <label class="toggle-row"><span id="t-grid">Сетка 100 м</span>
+      <span class="switch"><input type="checkbox" id="gridToggle" checked><span class="slider"></span></span>
+    </label>
+    <button class="btn" id="clearBtn" style="margin-top:8px">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+      <span id="t-clear">Очистить точки</span>
+    </button>
+    <button class="btn" id="resetBtn">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>
+      <span id="t-reset">Сбросить вид</span>
+    </button>
+
+    <div id="langBar"></div>
+    <div class="report" id="t-report"></div>
+    <div class="support"><a id="t-support" href="https://ko-fi.com/ftomovych" target="_blank" rel="noopener"></a></div>
+    <div class="credit">Made by Ftomovych</div>
+  </aside>
+
+  <main id="main">
+    <canvas id="cv"></canvas>
+    <div id="hud">
+      <div id="hudMain">
+        <div class="lbl" id="t-distance">Дистанция</div>
+        <div class="val"><span id="distVal">0</span> <span id="t-unit">m</span></div>
+        <div class="hint" id="t-hint">ЛКМ — создать точку · ПКМ зажать — двигать карту · ПКМ-клик / Backspace — сбросить точки</div>
+      </div>
+      <div id="hudLoading" style="display:none">
+        <div class="load-title" id="t-loading">Loading map</div>
+        <div class="load-sub"><span id="t-loadingSub">Please wait</span><span class="load-dots"></span></div>
+      </div>
+    </div>
+    <div id="zoombar">
+      <button id="zoomOut" title="Уменьшить"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+      <div id="zoompct">100%</div>
+      <button id="zoomIn" title="Увеличить"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+    </div>
+    <button class="btn" id="pipBtn">
+      <svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1"/></svg>
+      <span id="t-pip">Open in window</span>
+    </button>
+    <div id="pipBar"><select id="pipMap"></select></div>
+    <button id="pipMini"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M6.5 6.5l4.5 4.5M7 11h4V7M17.5 17.5L13 13M17 13h-4v4"/></svg></button>
+    <button id="pipExpand">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M9.5 20H3.5A1.5 1.5 0 0 1 2 18.5v-15A1.5 1.5 0 0 1 3.5 2h17A1.5 1.5 0 0 1 22 3.5V9"/><rect x="12" y="12.5" width="10" height="7.5" rx="1.5"/><path d="M9.5 9.5L5 5M5 9V5h4"/></svg>
+      <span class="txt"><span id="t-pipExpand">Expand</span><span id="pipDist"></span></span>
+    </button>
+  </main>
+  <div id="pipHolder">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1"/></svg>
+    <div id="t-pipActive">The map is open in a mini window</div>
+    <button class="btn" id="pipBack"><span id="t-pipBack">Bring back here</span></button>
+  </div>
+</div>
+
+<!-- окно помощи: список проблем → видео-инструкция -->
+<div id="helpModal">
+  <div class="help-panel" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="help-head">
+      <button class="help-back" id="helpBack"><svg class="ic" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg><span id="t-helpBack">Back</span></button>
+      <h2 id="helpTitle">What do you need help with?</h2>
+      <button class="help-close" id="helpClose"><svg class="ic" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+    </div>
+    <div class="help-list" id="helpList">
+      <button class="help-item" data-topic="bg">
+        <span class="help-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1"/></svg></span>
+        <span class="help-txt"><b id="t-helpItemBg">Background mode & Game</b><small id="t-helpItemBgSub">How to keep the map on top of PUBG</small></span>
+        <svg class="ic help-chev" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+    <div class="help-topic" id="helpTopicBg">
+      <video id="helpVideo" controls muted playsinline preload="none" poster="help/background-mode.jpg">
+        <source src="help/background-mode.mp4" type="video/mp4">
+      </video>
+      <ol id="helpSteps"></ol>
+    </div>
+  </div>
+</div>
+
+<script>
+// tiles:true — карта нарезана на квадраты 1×1 км: maps/<id>/preview.jpg + maps/<id>/<ряд>_<колонка>.jpg
+const MAPS = [
+  { id:"erangel",  name:"Erangel",  size:8000, img:"maps/erangel/preview.jpg", tiles:true },
+  { id:"miramar",  name:"Miramar",  size:8000, img:"maps/miramar/preview.jpg", tiles:true },
+  { id:"taego",    name:"Taego",    size:8000, img:"maps/taego.png" },
+  { id:"deston",   name:"Deston",   size:8000, img:"maps/deston.png" },
+  { id:"rondo",    name:"Rondo",    size:8000, img:"maps/rondo.png" },
+  { id:"vikendi",  name:"Vikendi",  size:6000, img:"maps/vikendi/preview.jpg", tiles:true },
+  { id:"sanhok",   name:"Sanhok",   size:4000, img:"maps/sanhok/preview.jpg", tiles:true },
+  { id:"paramo",   name:"Paramo",   size:3000, img:"maps/paramo/preview.jpg", tiles:true },
+  { id:"karakin",  name:"Karakin",  size:2000, img:"maps/karakin.png" },
+];
+const GRID_STEP = 100;
+
+// элементы карты могут жить в мини-окне (Picture-in-Picture), поэтому ищем и там
+let pipWin = null;
+const byId = id => document.getElementById(id) || (pipWin ? pipWin.document.getElementById(id) : null);
+const cv = byId('cv');
+const ctx = cv.getContext('2d');
+let view = { scale:1, ox:0, oy:0 };
+let img = new Image();
+let curMap = MAPS[0];
+let points = [];
+let hover = null;            // {mx,my} позиция курсора для превью-линии
+let drag = null;
+let imgLoaded = false;
+let baseScale = 1;
+let UNIT='m'; let LANG='en';
+
+function resize(){
+  const r = byId('main').getBoundingClientRect();
+  cv.width = r.width; cv.height = r.height;
+  draw();
+}
+window.addEventListener('resize', resize);
+
+function showLoading(on){
+  byId('hudMain').style.display = on ? 'none' : 'block';
+  byId('hudLoading').style.display = on ? 'block' : 'none';
+}
+function loadMap(m){
+  curMap = m; points = []; hover=null; imgLoaded = false;
+  showLoading(true);
+  document.querySelectorAll('.map-btn').forEach(b=>b.classList.toggle('active', b.dataset.id===m.id));
+  byId('pipMap').value = m.id;
+  img = new Image();
+  img.onload = ()=>{ imgLoaded = true; showLoading(false); fitView(); };
+  img.onerror = ()=>{ byId('t-loading').textContent='Image not found: '+m.img; };
+  img.src = m.img;
+  updateDist();
+}
+function fitView(){
+  const pad = 40;
+  const sx = (cv.width-pad)/img.width, sy=(cv.height-pad)/img.height;
+  baseScale = Math.min(sx,sy);
+  view.scale = baseScale;
+  view.ox = (cv.width - img.width*view.scale)/2;
+  view.oy = (cv.height - img.height*view.scale)/2;
+  draw();
+}
+
+const toScreen = (mx,my)=>({x: mx*view.scale+view.ox, y: my*view.scale+view.oy});
+const toMap    = (x,y)=>({mx:(x-view.ox)/view.scale, my:(y-view.oy)/view.scale});
+const metersPerImgPx = ()=> curMap.size / img.width;
+
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(!imgLoaded) return;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img, view.ox, view.oy, img.width*view.scale, img.height*view.scale);
+  if(curMap.tiles) drawTiles();
+  if(byId('gridToggle').checked) drawGrid();
+  drawMeasure();
+  byId('zoompct').textContent = Math.round(view.scale/baseScale*100)+'%';
+}
+
+// ---------- тайлы 1×1 км: грузятся только видимые и только когда превью уже не хватает ----------
+const tileCache = {};        // "id/r_c" -> Image
+let redrawQueued = false;
+function queueDraw(){ if(redrawQueued) return; redrawQueued=true; requestAnimationFrame(()=>{ redrawQueued=false; draw(); }); }
+function drawTiles(){
+  if(view.scale < 1.1) return;   // превью ещё резкое — тайлы не нужны
+  const n = curMap.size/1000, T = img.width/n, Ts = T*view.scale;
+  const c0=Math.max(0,Math.floor(-view.ox/Ts)), c1=Math.min(n-1,Math.floor((cv.width-view.ox)/Ts));
+  const r0=Math.max(0,Math.floor(-view.oy/Ts)), r1=Math.min(n-1,Math.floor((cv.height-view.oy)/Ts));
+  for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
+    const key=curMap.id+'/'+r+'_'+c;
+    let t=tileCache[key];
+    if(!t){
+      t=tileCache[key]=new Image();
+      const id=curMap.id;
+      t.onload=()=>{ if(curMap.id===id) queueDraw(); };
+      t.src='maps/'+key+'.jpg';
+    }
+    if(!t.complete || !t.naturalWidth) continue;
+    // округляем края, чтобы между соседними тайлами не было щелей
+    const x0=Math.round(view.ox+c*Ts), x1=Math.round(view.ox+(c+1)*Ts);
+    const y0=Math.round(view.oy+r*Ts), y1=Math.round(view.oy+(r+1)*Ts);
+    ctx.drawImage(t, x0, y0, x1-x0, y1-y0);
+  }
+}
+
+function drawGrid(){
+  const mpp = metersPerImgPx();
+  const stepImg = GRID_STEP / mpp;
+  const stepScr = stepImg * view.scale;
+  if(stepScr < 6) return;
+  const showLbl = stepScr>34;
+  ctx.lineWidth = 1; ctx.font = '10px Segoe UI';
+  for(let mx=0; mx<=img.width+0.5; mx+=stepImg){
+    const x = mx*view.scale+view.ox;
+    if(x< -1 || x>cv.width+1) continue;
+    const km = Math.round(mx*mpp)%1000===0;
+    ctx.strokeStyle = km ? 'rgba(240,160,32,.55)' : 'rgba(255,255,255,.18)';
+    ctx.beginPath(); ctx.moveTo(x, Math.max(view.oy,0)); ctx.lineTo(x, Math.min(view.oy+img.height*view.scale, cv.height)); ctx.stroke();
+  }
+  for(let my=0; my<=img.height+0.5; my+=stepImg){
+    const y = my*view.scale+view.oy;
+    if(y< -1 || y>cv.height+1) continue;
+    const km = Math.round(my*mpp)%1000===0;
+    ctx.strokeStyle = km ? 'rgba(240,160,32,.55)' : 'rgba(255,255,255,.18)';
+    ctx.beginPath(); ctx.moveTo(Math.max(view.ox,0), y); ctx.lineTo(Math.min(view.ox+img.width*view.scale, cv.width), y); ctx.stroke();
+  }
+  if(showLbl){
+    ctx.fillStyle='rgba(255,206,77,.9)';
+    for(let mx=0; mx<=img.width+0.5; mx+=stepImg){
+      const m=Math.round(mx*mpp); if(m%1000!==0) continue;
+      const x=mx*view.scale+view.ox; if(x<0||x>cv.width) continue;
+      ctx.fillText((m/1000)+'km', x+2, Math.max(view.oy,0)+12);
+    }
+  }
+}
+
+function dot(s,color){
+  ctx.fillStyle=color; ctx.beginPath(); ctx.arc(s.x,s.y,6,0,7); ctx.fill();
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+}
+function lineLabel(a,b,text,color){
+  const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+  ctx.font='bold 13px Segoe UI'; const w=ctx.measureText(text).width;
+  ctx.fillStyle='rgba(16,20,26,.85)'; ctx.fillRect(mx-w/2-6, my-20, w+12, 18);
+  ctx.fillStyle=color; ctx.fillText(text, mx-w/2, my-7);
+}
+
+function drawMeasure(){
+  // готовая линия (2 точки)
+  if(points.length===2){
+    const a=toScreen(points[0].mx,points[0].my), b=toScreen(points[1].mx,points[1].my);
+    ctx.strokeStyle='#ffce4d'; ctx.lineWidth=2; ctx.setLineDash([6,5]);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.setLineDash([]);
+    lineLabel(a,b, metersBetween(points[0],points[1])+' '+UNIT, '#ffce4d');
+  }
+  // ПРЕВЬЮ-линия: первая точка стоит, тянемся за курсором
+  if(points.length===1 && hover){
+    const a=toScreen(points[0].mx,points[0].my), b=toScreen(hover.mx,hover.my);
+    ctx.strokeStyle='rgba(255,206,77,.45)'; ctx.lineWidth=2; ctx.setLineDash([5,5]);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha=.6; dot(b,'#f0a020'); ctx.globalAlpha=1;
+    lineLabel(a,b, metersBetween(points[0],hover)+' '+UNIT, 'rgba(255,206,77,.85)');
+  }
+  // точки поверх
+  points.forEach((p,i)=> dot(toScreen(p.mx,p.my), i===0?'#3fb950':'#f0a020'));
+}
+
+function metersBetween(p,q){
+  const mpp=metersPerImgPx();
+  return Math.round(Math.hypot((q.mx-p.mx)*mpp,(q.my-p.my)*mpp));
+}
+function measure(){ return points.length<2?0:metersBetween(points[0],points[1]); }
+function updateDist(){
+  byId('distVal').textContent = measure();
+  byId('pipDist').textContent = measure() ? measure()+' '+UNIT : '';
+}
+
+function zoomAt(x,y,factor){
+  const m=toMap(x,y);
+  view.scale = Math.min(baseScale*40, Math.max(baseScale*0.3, view.scale*factor));
+  view.ox = x - m.mx*view.scale; view.oy = y - m.my*view.scale; draw();
+}
+
+cv.addEventListener('wheel', e=>{ e.preventDefault(); zoomAt(e.offsetX,e.offsetY, e.deltaY<0?1.15:1/1.15); },{passive:false});
+function clearPoints(){ points=[]; hover=null; updateDist(); draw(); }
+cv.addEventListener('mousedown', e=>{
+  if(e.button===2 || e.button===1){ drag={x:e.offsetX,y:e.offsetY,ox:view.ox,oy:view.oy,btn:e.button,moved:false}; }
+});
+function onMouseMove(e){
+  const r=cv.getBoundingClientRect();
+  if(drag){
+    if(Math.hypot(e.clientX-r.left-drag.x, e.clientY-r.top-drag.y)>4) drag.moved=true;
+    view.ox=drag.ox+(e.clientX-r.left-drag.x); view.oy=drag.oy+(e.clientY-r.top-drag.y); draw(); return;
+  }
+  if(points.length===1 && e.target===cv){ var hm=toMap(e.clientX-r.left, e.clientY-r.top); hm.mx=Math.max(0,Math.min(img.width,hm.mx)); hm.my=Math.max(0,Math.min(img.height,hm.my)); hover=hm; draw(); }
+}
+function onMouseUp(e){
+  if(drag && drag.btn===2 && !drag.moved){ clearPoints(); }  // ПКМ-клик без перетаскивания — сброс
+  drag=null;
+}
+function onKeyDown(e){ if(e.key==='Backspace'){ e.preventDefault(); clearPoints(); } } // Backspace — сброс
+function bindWindowEvents(w){
+  w.addEventListener('mousemove', onMouseMove);
+  w.addEventListener('mouseup', onMouseUp);
+  w.addEventListener('keydown', onKeyDown);
+}
+bindWindowEvents(window);
+cv.addEventListener('contextmenu', e=>e.preventDefault());
+cv.addEventListener('mouseleave', ()=>{ if(points.length===1){ hover=null; draw(); } });
+
+let downPos=null;
+cv.addEventListener('mousedown', e=>{ if(e.button===0) downPos={x:e.offsetX,y:e.offsetY}; });
+cv.addEventListener('mouseup', e=>{
+  if(e.button!==0 || !downPos) return;
+  if(Math.hypot(e.offsetX-downPos.x, e.offsetY-downPos.y)>4){ downPos=null; return; }
+  const m=toMap(e.offsetX,e.offsetY);
+  if(m.mx<0||m.my<0||m.mx>img.width||m.my>img.height){ downPos=null; return; } // только в пределах карты
+  if(points.length>=2){ points=[]; }
+  points.push(m);
+  if(points.length===2) hover=null;
+  updateDist(); draw(); downPos=null;
+});
+
+function buildMapList(){
+  const box=byId('mapList'); box.innerHTML='';
+  MAPS.forEach(m=>{
+    const km=(m.size/1000);
+    const nm=(I18N[LANG].maps && I18N[LANG].maps[m.id]) || m.name;
+    const b=document.createElement('div');
+    b.className='map-btn'+(m.id===curMap.id?' active':'');
+    b.dataset.id=m.id;
+    b.innerHTML='<span>'+nm+'</span><small>'+km+'×'+km+' km</small>';
+    b.onclick=()=>loadMap(m);
+    box.appendChild(b);
+  });
+  // тот же список карт для мини-окна
+  const sel=byId('pipMap'); sel.innerHTML='';
+  MAPS.forEach(m=>{
+    const o=document.createElement('option');
+    o.value=m.id; o.textContent=((I18N[LANG].maps && I18N[LANG].maps[m.id]) || m.name)+'  '+(m.size/1000)+'×'+(m.size/1000)+' km';
+    sel.appendChild(o);
+  });
+  sel.value=curMap.id;
+}
+byId('pipMap').onchange=e=>loadMap(MAPS.find(m=>m.id===e.target.value));
+
+/* ==================== МИНИ-ОКНО ПОВЕРХ ИГРЫ (Document Picture-in-Picture) ==================== */
+// Что умеет Chrome с PiP-окном (проверено): двигать его сайту нельзя (moveTo игнорируется),
+// менять размер — один раз на клик, новое окно с preferInitialWindowPlacement встаёт в правый нижний угол экрана,
+// а без него — туда и такого размера, каким было прошлое закрытое окно (отсюда «крошечное» окно после закрытия плашки).
+const PIP_SIZE = [480, 520];      // размер по умолчанию
+const PIP_MINI = [200, 60];       // плашка; Chrome сам не даст сделать окно меньше своего минимума
+let pipFullSize = null;           // [w,h] развёрнутого окна (innerWidth/innerHeight — outerWidth у PiP врёт)
+const lsGet = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+const lsSet = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
+const homeMain = main => document.getElementById('app').insertBefore(main, document.getElementById('pipHolder'));
+
+// открыть PiP-окно (уже открытое при этом закроется само) и перенести в него карту
+async function requestPip(opts, mini){
+  const old = pipWin, main = byId('main');
+  if(old){ old.removeEventListener('pagehide', closePip); homeMain(main); }
+  let w;
+  try{ w = await documentPictureInPicture.requestWindow(opts); }
+  catch(err){
+    if(old && !old.closed){ old.document.body.appendChild(main); old.addEventListener('pagehide', closePip); }
+    else { pipWin = old; closePip(); }
+    if(!old) alert((PIP_TEXT[LANG]||PIP_TEXT.en).unsupported);
+    return false;
+  }
+  pipWin = w;
+  document.querySelectorAll('style').forEach(s=>w.document.head.appendChild(s.cloneNode(true)));
+  w.document.title = 'Mortar Calc';
+  w.document.body.className = mini ? 'pip mini' : 'pip';
+  w.document.body.appendChild(main);
+  document.body.classList.add('pip-open');
+  bindWindowEvents(w);
+  w.addEventListener('resize', onPipResize);
+  w.addEventListener('pagehide', closePip);   // пользователь закрыл мини-окно
+  resize();
+  return true;
+}
+function onPipResize(){
+  resize();
+  const w = pipWin;
+  if(w && !w.document.body.classList.contains('mini')){
+    pipFullSize = [w.innerWidth, w.innerHeight];
+    lsSet('mc_pip_size', pipFullSize.join('x'));
+  }
+}
+async function openPip(){
+  if(pipWin){ pipWin.focus(); return; }
+  if(!('documentPictureInPicture' in window)){ alert((PIP_TEXT[LANG]||PIP_TEXT.en).unsupported); return; }
+  const saved = (lsGet('mc_pip_size')||'').split('x').map(Number);
+  const size = saved.length===2 && saved[0]>=300 && saved[1]>=250 ? saved : PIP_SIZE;
+  const opts = { width:size[0], height:size[1] };
+  // прошлое окно закрыли свёрнутым — Chrome запомнил плашку; просим обычное место и нормальный размер
+  if(lsGet('mc_pip_closed_mini')==='1') opts.preferInitialWindowPlacement = true;
+  if(await requestPip(opts, false)){ pipFullSize = [pipWin.innerWidth, pipWin.innerHeight]; fitView(); }
+}
+
+// свернуть в плашку, «примагнитив» её к ближайшему углу экрана
+function collapsePip(){
+  const w = pipWin; if(!w) return;
+  pipFullSize = [w.innerWidth, w.innerHeight];
+  lsSet('mc_pip_size', pipFullSize.join('x'));
+  const s = w.screen;
+  const right  = w.screenX - (s.availLeft||0) + w.innerWidth/2  > s.availWidth/2;
+  const bottom = w.screenY - (s.availTop||0)  + w.innerHeight/2 > s.availHeight/2;
+  if(right && bottom){
+    // правый нижний угол — туда Chrome сам ставит новое окно: переоткрываем сразу плашкой
+    requestPip({ width:PIP_MINI[0], height:PIP_MINI[1], preferInitialWindowPlacement:true }, true);
+  } else {
+    // остальные углы: окно можно только уменьшить, левый верхний угол при этом остаётся на месте
+    w.document.body.classList.add('mini');
+    try{ w.resizeBy(PIP_MINI[0] - w.innerWidth, PIP_MINI[1] - w.innerHeight); }catch(err){}
+  }
+}
+// развернуть: окно растёт вправо-вниз, а у края экрана Chrome прижимает его обратно — из угла оно раскрывается от угла
+function expandPip(){
+  const w = pipWin; if(!w) return;
+  const size = pipFullSize || PIP_SIZE;
+  w.document.body.classList.remove('mini');
+  try{ w.resizeBy(size[0] - w.innerWidth, size[1] - w.innerHeight); }catch(err){}
+  resize();
+}
+byId('pipMini').onclick=collapsePip;
+byId('pipExpand').onclick=expandPip;
+
+function closePip(){
+  if(!pipWin) return;
+  lsSet('mc_pip_closed_mini', pipWin.document.body.classList.contains('mini') ? '1' : '0');
+  const main = pipWin.document.getElementById('main');
+  pipWin = null; drag = null;
+  if(main) homeMain(main);
+  document.body.classList.remove('pip-open');
+  resize(); fitView();
+}
+byId('pipBtn').onclick=openPip;
+byId('pipBack').onclick=()=>{ if(pipWin) pipWin.close(); };
+
+/* ==================== ПОМОЩЬ (кнопка «i») ==================== */
+const helpModal = document.getElementById('helpModal');
+const helpVideo = document.getElementById('helpVideo');
+function openHelp(){
+  helpModal.className = 'open';
+  document.getElementById('helpTitle').textContent = (HELP_TEXT[LANG]||HELP_TEXT.en).title;
+  document.getElementById('helpBtn').classList.remove('pulse');
+  lsSet('mc_help_seen', '1');
+}
+function openHelpTopic(){
+  helpModal.className = 'open topic';
+  document.getElementById('helpTitle').textContent = (HELP_TEXT[LANG]||HELP_TEXT.en).item;
+  helpVideo.play().catch(()=>{});
+}
+function closeHelp(){ helpModal.className = ''; helpVideo.pause(); }
+document.getElementById('helpBtn').onclick = openHelp;
+document.querySelector('.help-item[data-topic="bg"]').onclick = openHelpTopic;
+document.getElementById('helpBack').onclick = ()=>{ helpVideo.pause(); openHelp(); };
+document.getElementById('helpClose').onclick = closeHelp;
+helpModal.addEventListener('mousedown', e=>{ if(e.target===helpModal) closeHelp(); });   // клик по затемнению
+window.addEventListener('keydown', e=>{ if(e.key==='Escape' && helpModal.classList.contains('open')) closeHelp(); });
+if(lsGet('mc_help_seen')==='1') document.getElementById('helpBtn').classList.remove('pulse');
+byId('gridToggle').onchange=draw;
+byId('clearBtn').onclick=clearPoints;
+byId('resetBtn').onclick=fitView;
+byId('zoomIn').onclick=()=>zoomAt(cv.width/2,cv.height/2,1.25);
+byId('zoomOut').onclick=()=>zoomAt(cv.width/2,cv.height/2,1/1.25);
+byId('zoompct').onclick=fitView;
+
+
+/* ==================== ПЕРЕВОДЫ ==================== */
+const I18N = {
+  de:{ sub:"PUBG Distanz- und Raster-Tool", maps_label:"Karten", settings:"Einstellungen", grid:"100-m-Raster",
+       clear:"Punkte löschen", reset:"Ansicht zurücksetzen", distance:"Distanz", unit:"m",
+       hint:"LMT — Punkt setzen · RMT halten — Karte bewegen · RMT-Klick / Rücktaste — Punkte löschen",
+       loading:"Karte wird geladen", loadingSub:"Bitte warten",
+       maps:{erangel:"Erangel",miramar:"Miramar",taego:"Taego",deston:"Deston",rondo:"Rondo",vikendi:"Vikendi",sanhok:"Sanhok",paramo:"Paramo",karakin:"Karakin"} },
+  ko:{ sub:"PUBG 거리 및 그리드 도구", maps_label:"지도", settings:"설정", grid:"100m 그리드",
+       clear:"지점 지우기", reset:"보기 초기화", distance:"거리", unit:"m",
+       hint:"좌클릭 — 지점 추가 · 우클릭 누르기 — 지도 이동 · 우클릭 / 백스페이스 — 지점 지우기",
+       loading:"지도 불러오는 중", loadingSub:"잠시만 기다려 주세요",
+       maps:{erangel:"에란겔",miramar:"미라마",taego:"태이고",deston:"데스턴",rondo:"론도",vikendi:"비켄디",sanhok:"사녹",paramo:"파라모",karakin:"카라킨"} },
+  vi:{ sub:"Công cụ đo khoảng cách và lưới PUBG", maps_label:"Bản đồ", settings:"Cài đặt", grid:"Lưới 100 m",
+       clear:"Xóa điểm", reset:"Đặt lại chế độ xem", distance:"Khoảng cách", unit:"m",
+       hint:"Chuột trái — thêm điểm · Giữ chuột phải — di chuyển bản đồ · Chuột phải / Backspace — xóa điểm",
+       loading:"Đang tải bản đồ", loadingSub:"Vui lòng đợi",
+       maps:{erangel:"Erangel",miramar:"Miramar",taego:"Taego",deston:"Deston",rondo:"Rondo",vikendi:"Vikendi",sanhok:"Sanhok",paramo:"Paramo",karakin:"Karakin"} },
+  en:{ sub:"PUBG distance & grid tool", maps_label:"Maps", settings:"Settings", grid:"100 m grid",
+       clear:"Clear points", reset:"Reset view", distance:"Distance", unit:"m",
+       hint:"LMB — add point · Hold RMB — pan map · RMB click / Backspace — clear points",
+       loading:"Loading map", loadingSub:"Please wait",
+       maps:{erangel:"Erangel",miramar:"Miramar",taego:"Taego",deston:"Deston",rondo:"Rondo",vikendi:"Vikendi",sanhok:"Sanhok",paramo:"Paramo",karakin:"Karakin"} },
+  es:{ sub:"Herramienta de distancia y cuadrícula de PUBG", maps_label:"Mapas", settings:"Ajustes", grid:"Cuadrícula 100 m",
+       clear:"Borrar puntos", reset:"Restablecer vista", distance:"Distancia", unit:"m",
+       hint:"Clic izq — añadir punto · Mantén clic der — mover mapa · Clic der / Retroceso — borrar puntos",
+       loading:"Cargando mapa", loadingSub:"Por favor espera",
+       maps:{erangel:"Erangel",miramar:"Miramar",taego:"Taego",deston:"Deston",rondo:"Rondo",vikendi:"Vikendi",sanhok:"Sanhok",paramo:"Páramo",karakin:"Karakin"} },
+  zh:{ sub:"PUBG 距离与网格工具", maps_label:"地图", settings:"设置", grid:"100 米网格",
+       clear:"清除点", reset:"重置视图", distance:"距离", unit:"米",
+       hint:"左键 — 添加点 · 按住右键 — 移动地图 · 右键单击 / 退格键 — 清除点",
+       loading:"正在加载地图", loadingSub:"请稍候",
+       maps:{erangel:"艾伦格",miramar:"米拉玛",taego:"泰戈",deston:"帝斯顿",rondo:"荣都",vikendi:"维寒迪",sanhok:"萨诺",paramo:"帕拉莫",karakin:"卡拉金"} },
+  ua:{ sub:"Інструмент дистанції та сітки PUBG", maps_label:"Карти", settings:"Налаштування", grid:"Сітка 100 м",
+       clear:"Очистити точки", reset:"Скинути вид", distance:"Дистанція", unit:"м",
+       hint:"ЛКМ — створити точку · ПКМ затиснути — рухати карту · ПКМ-клік / Backspace — скинути точки",
+       loading:"Завантаження карти", loadingSub:"Зачекайте, будь ласка",
+       maps:{erangel:"Ерангель",miramar:"Мірамар",taego:"Таего",deston:"Дестон",rondo:"Рондо",vikendi:"Вікенді",sanhok:"Санок",paramo:"Парамо",karakin:"Каракін"} },
+  ru:{ sub:"Инструмент дистанции и сетки PUBG", maps_label:"Карты", settings:"Настройки", grid:"Сетка 100 м",
+       clear:"Очистить точки", reset:"Сбросить вид", distance:"Дистанция", unit:"м",
+       hint:"ЛКМ — создать точку · ПКМ зажать — двигать карту · ПКМ-клик / Backspace — сбросить точки",
+       loading:"Загрузка карты", loadingSub:"Пожалуйста, подождите",
+       maps:{erangel:"Эрангель",miramar:"Мирамар",taego:"Таэго",deston:"Дестон",rondo:"Рондо",vikendi:"Викенди",sanhok:"Санок",paramo:"Парамо",karakin:"Каракин"} },
+};
+const FLAGS = {
+  de:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#000"/><rect y="7.33" width="22" height="7.33" fill="#dd0000"/><rect y="14.66" width="22" height="7.34" fill="#ffce00"/></svg>',
+  ko:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#fff"/><g><path d="M11 5 a3 3 0 0 1 0 6 a3 3 0 0 0 0 6 a6 6 0 0 1 0 -12 z" fill="#cd2e3a"/><path d="M11 5 a3 3 0 0 1 0 6 a3 3 0 0 0 0 6 a6 6 0 0 0 0 -12 z" fill="#0047a0"/></g><g stroke="#000" stroke-width="0.9"><line x1="3" y1="4" x2="6.2" y2="4"/><line x1="3" y1="5.6" x2="6.2" y2="5.6"/><line x1="3" y1="7.2" x2="6.2" y2="7.2"/><line x1="15.8" y1="4" x2="19" y2="4"/><line x1="15.8" y1="5.6" x2="17.0" y2="5.6"/><line x1="18.0" y1="5.6" x2="19" y2="5.6"/><line x1="15.8" y1="7.2" x2="19" y2="7.2"/><line x1="3" y1="14.8" x2="4.2" y2="14.8"/><line x1="5.0" y1="14.8" x2="6.2" y2="14.8"/><line x1="3" y1="16.4" x2="6.2" y2="16.4"/><line x1="3" y1="18.0" x2="4.2" y2="18.0"/><line x1="5.0" y1="18.0" x2="6.2" y2="18.0"/><line x1="15.8" y1="14.8" x2="17.0" y2="14.8"/><line x1="18.0" y1="14.8" x2="19" y2="14.8"/><line x1="15.8" y1="16.4" x2="17.0" y2="16.4"/><line x1="18.0" y1="16.4" x2="19" y2="16.4"/><line x1="15.8" y1="18.0" x2="17.0" y2="18.0"/><line x1="18.0" y1="18.0" x2="19" y2="18.0"/></g></svg>',
+  vi:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#da251d"/><polygon points="11.00,4.00 12.57,8.84 17.66,8.84 13.54,11.83 15.11,16.66 11.00,13.67 6.89,16.66 8.46,11.83 4.34,8.84 9.43,8.84" fill="#ffff00"/></svg>',
+  en:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#012169"/><path d="M0 0L22 22M22 0L0 22" stroke="#fff" stroke-width="3.2"/><path d="M0 0L22 22M22 0L0 22" stroke="#c8102e" stroke-width="1.4"/><rect x="9" width="4" height="22" fill="#fff"/><rect y="9" width="22" height="4" fill="#fff"/><rect x="9.8" width="2.4" height="22" fill="#c8102e"/><rect y="9.8" width="22" height="2.4" fill="#c8102e"/></svg>',
+  es:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#c60b1e"/><rect y="5.5" width="22" height="11" fill="#ffc400"/></svg>',
+  zh:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#de2910"/><polygon points="5.50,2.10 6.26,4.45 8.73,4.45 6.74,5.90 7.50,8.25 5.50,6.80 3.50,8.25 4.26,5.90 2.27,4.45 4.74,4.45" fill="#ffde00"/><polygon points="10.19,0.73 11.04,1.43 11.95,0.84 11.55,1.86 12.40,2.55 11.31,2.48 10.91,3.50 10.64,2.44 9.55,2.37 10.47,1.79" fill="#ffde00"/><polygon points="12.74,2.72 13.25,3.69 14.33,3.50 13.57,4.28 14.08,5.25 13.10,4.76 12.34,5.55 12.49,4.47 11.52,3.99 12.59,3.80" fill="#ffde00"/><polygon points="13.33,5.74 13.43,6.82 14.49,7.06 13.49,7.49 13.59,8.58 12.87,7.76 11.87,8.19 12.43,7.25 11.71,6.43 12.77,6.67" fill="#ffde00"/><polygon points="11.85,8.07 11.54,9.11 12.44,9.73 11.35,9.76 11.04,10.80 10.67,9.77 9.58,9.80 10.45,9.14 10.09,8.11 10.99,8.73" fill="#ffde00"/></svg>',
+  ua:'<svg viewBox="0 0 22 22"><rect width="22" height="11" fill="#0057b7"/><rect y="11" width="22" height="11" fill="#ffd700"/></svg>',
+  ru:'<svg viewBox="0 0 22 22"><rect width="22" height="22" fill="#fff"/><rect y="7.33" width="22" height="7.33" fill="#0039a6"/><rect y="14.66" width="22" height="7.34" fill="#d52b1e"/></svg>',
+};
+const HEART_SVG='<svg viewBox="0 0 24 24" fill="#ff5e9c"><path d="M12 21s-7.5-4.9-10-9.4C.3 8.3 1.9 4.8 5.3 4.8c2 0 3.4 1.1 4.2 2.4.8-1.3 2.2-2.4 4.2-2.4 3.4 0 5 3.5 3.3 6.8C19.5 16.1 12 21 12 21z"/></svg>';
+const PIP_TEXT={
+  en:{btn:"Open in window",mini:"Collapse",expand:"Expand",active:"The map is open in a mini window",back:"Bring back here",unsupported:"The mini window works only in Chrome, Edge or Opera (version 116+)."},
+  de:{btn:"Im Fenster öffnen",mini:"Einklappen",expand:"Ausklappen",active:"Die Karte ist im Mini-Fenster geöffnet",back:"Hierher zurückholen",unsupported:"Das Mini-Fenster funktioniert nur in Chrome, Edge oder Opera (ab Version 116)."},
+  es:{btn:"Abrir en ventana",mini:"Contraer",expand:"Expandir",active:"El mapa está abierto en una mini ventana",back:"Traer de vuelta",unsupported:"La mini ventana solo funciona en Chrome, Edge u Opera (versión 116+)."},
+  ko:{btn:"창으로 열기",mini:"접기",expand:"펼치기",active:"지도가 미니 창에서 열려 있습니다",back:"여기로 되돌리기",unsupported:"미니 창은 Chrome, Edge, Opera(116 이상)에서만 작동합니다."},
+  zh:{btn:"在小窗口中打开",mini:"收起",expand:"展开",active:"地图已在小窗口中打开",back:"移回此处",unsupported:"小窗口仅支持 Chrome、Edge 或 Opera（116 及以上版本）。"},
+  vi:{btn:"Mở trong cửa sổ",mini:"Thu nhỏ",expand:"Mở rộng",active:"Bản đồ đang mở trong cửa sổ nhỏ",back:"Đưa về đây",unsupported:"Cửa sổ nhỏ chỉ hoạt động trên Chrome, Edge hoặc Opera (phiên bản 116+)."},
+  ua:{btn:"Відкрити у вікні",mini:"Згорнути",expand:"Розгорнути",active:"Карта відкрита в міні-вікні",back:"Повернути сюди",unsupported:"Міні-вікно працює лише в Chrome, Edge або Opera (версія 116+)."},
+  ru:{btn:"Открыть в окне",mini:"Свернуть",expand:"Развернуть",active:"Карта открыта в мини-окне",back:"Вернуть сюда",unsupported:"Мини-окно работает только в Chrome, Edge или Opera (версия 116+)."}
+};
+// тексты окна помощи; в steps — свой HTML (только <b>)
+const HELP_TEXT={
+  en:{btn:"Help",close:"Close",title:"What do you need help with?",item:"Background mode & Game",itemSub:"How to keep the map on top of PUBG",back:"Back",
+      steps:["Click <b>“Open in window”</b> — the map opens in a mini window.","In PUBG: <b>Settings → Graphics → Display Mode → “Borderless”</b>.","The mini window stays on top of the game — move the mouse over it and measure."]},
+  de:{btn:"Hilfe",close:"Schließen",title:"Wobei brauchst du Hilfe?",item:"Hintergrundmodus & Spiel",itemSub:"So bleibt die Karte über PUBG",back:"Zurück",
+      steps:["Klicke auf <b>„Im Fenster öffnen“</b> – die Karte öffnet sich im Mini-Fenster.","In PUBG: <b>Einstellungen → Grafik → Anzeigemodus → „Randlos“</b>.","Das Mini-Fenster bleibt über dem Spiel – Maus darüber bewegen und messen."]},
+  es:{btn:"Ayuda",close:"Cerrar",title:"¿Con qué necesitas ayuda?",item:"Modo en segundo plano y juego",itemSub:"Cómo mantener el mapa sobre PUBG",back:"Atrás",
+      steps:["Pulsa <b>«Abrir en ventana»</b>: el mapa se abre en una mini ventana.","En PUBG: <b>Ajustes → Gráficos → Modo de pantalla → «Sin bordes»</b>.","La mini ventana queda sobre el juego: mueve el ratón encima y mide."]},
+  ko:{btn:"도움말",close:"닫기",title:"어떤 도움이 필요하신가요?",item:"백그라운드 모드 & 게임",itemSub:"PUBG 위에 지도를 띄우는 방법",back:"뒤로",
+      steps:["<b>‘창으로 열기’</b>를 누르면 지도가 미니 창으로 열립니다.","PUBG: <b>설정 → 그래픽 → 화면 모드 → ‘테두리 없음’</b>.","미니 창이 게임 위에 유지됩니다. 마우스를 올려 거리를 재세요."]},
+  zh:{btn:"帮助",close:"关闭",title:"需要什么帮助？",item:"后台模式与游戏",itemSub:"如何让地图显示在 PUBG 上方",back:"返回",
+      steps:["点击<b>“在小窗口中打开”</b>，地图会在小窗口中打开。","在 PUBG 中：<b>设置 → 图形 → 显示模式 → “无边框”</b>。","小窗口会一直显示在游戏上方，把鼠标移过去即可测量。"]},
+  vi:{btn:"Trợ giúp",close:"Đóng",title:"Bạn cần trợ giúp gì?",item:"Chế độ nền & Trò chơi",itemSub:"Cách giữ bản đồ trên PUBG",back:"Quay lại",
+      steps:["Nhấn <b>“Mở trong cửa sổ”</b> — bản đồ mở trong cửa sổ nhỏ.","Trong PUBG: <b>Cài đặt → Đồ họa → Chế độ hiển thị → “Không viền”</b>.","Cửa sổ nhỏ nằm trên trò chơi — di chuột vào và đo khoảng cách."]},
+  ua:{btn:"Допомога",close:"Закрити",title:"З чим потрібна допомога?",item:"Фоновий режим і Гра",itemSub:"Як тримати карту поверх PUBG",back:"Назад",
+      steps:["Натисніть <b>«Відкрити у вікні»</b> — карта відкриється в міні-вікні.","У PUBG: <b>Налаштування → Графіка → Режим відображення → «Без рамок»</b>.","Міні-вікно залишиться поверх гри — наведіть мишку й міряйте дистанцію."]},
+  ru:{btn:"Помощь",close:"Закрыть",title:"С чем нужна помощь?",item:"Фоновый режим и Игра",itemSub:"Как держать карту поверх PUBG",back:"Назад",
+      steps:["Нажмите <b>«Открыть в окне»</b> — карта откроется в мини-окне.","В PUBG: <b>Настройки → Графика → Режим отображения → «Без рамок»</b>.","Мини-окно останется поверх игры — наведите мышку и меряйте дистанцию."]}
+};
+const SUPPORT={en:"Support",de:"Unterstützen",es:"Apóyame",ko:"후원하기",zh:"支持我",vi:"Ủng hộ",ua:"Підтримати",ru:"Поддержать"};
+const FEEDBACK_EMAIL="bogdanftomovic@gmail.com";
+const GMAIL_URL="https://mail.google.com/mail/?view=cm&fs=1&to="+FEEDBACK_EMAIL+"&su="+encodeURIComponent("PUBG Mortar Calc — feedback");
+const REPORTS={
+  en:{pre:"Found a problem or a bug? ",link:"Write to me",post:"."},
+  de:{pre:"Ein Problem oder einen Fehler gefunden? ",link:"Schreib mir",post:"."},
+  es:{pre:"¿Encontraste un problema o un error? ",link:"Escríbeme",post:"."},
+  ko:{pre:"문제나 버그를 발견하셨나요? ",link:"메일 보내기",post:""},
+  zh:{pre:"发现问题或错误？",link:"联系我",post:""},
+  vi:{pre:"Gặp sự cố hoặc lỗi? ",link:"Hãy viết cho tôi",post:"."},
+  ua:{pre:"Знайшли проблему або баг? ",link:"Напишіть",post:"."},
+  ru:{pre:"Столкнулись с проблемой или нашли баг? ",link:"Напишите",post:"."}
+};
+const LANG_NAMES={en:"English",de:"German",es:"Spanish",ko:"Korean",zh:"Chinese",vi:"Vietnamese",ua:"Ukrainian",ru:"Russian"};
+function buildLangBar(){
+  const bar=byId('langBar');
+  ['en','de','es','ko','zh','vi','ua','ru'].forEach(l=>{
+    const d=document.createElement('div');
+    d.className='flag'; d.dataset.lang=l; d.dataset.name=LANG_NAMES[l]||l.toUpperCase();
+    d.innerHTML=FLAGS[l]+'<span>'+l+'</span>';
+    d.onclick=()=>setLang(l);
+    bar.appendChild(d);
+  });
+}
+function setLang(l){
+  if(!I18N[l]) l='en';
+  LANG=l; const t=I18N[l]; UNIT=t.unit;
+  document.documentElement.lang=l;
+  byId('t-sub').textContent=t.sub;
+  byId('t-maps').textContent=t.maps_label;
+  byId('t-settings').textContent=t.settings;
+  byId('t-grid').textContent=t.grid;
+  byId('t-clear').textContent=t.clear;
+  byId('t-reset').textContent=t.reset;
+  byId('t-distance').textContent=t.distance;
+  byId('t-unit').textContent=t.unit;
+  byId('t-hint').textContent=t.hint;
+  byId('t-loading').textContent=t.loading;
+  byId('t-loadingSub').textContent=t.loadingSub;
+  const pt=PIP_TEXT[l]||PIP_TEXT.en;
+  byId('t-pip').textContent=pt.btn;
+  byId('t-pipActive').textContent=pt.active;
+  byId('t-pipBack').textContent=pt.back;
+  byId('pipMini').title=pt.mini;
+  byId('pipExpand').title=pt.expand;
+  byId('t-pipExpand').textContent=pt.expand;
+  const ht=HELP_TEXT[l]||HELP_TEXT.en;
+  byId('helpBtn').title=ht.btn;
+  byId('helpClose').title=ht.close;
+  byId('t-helpBack').textContent=ht.back;
+  byId('t-helpItemBg').textContent=ht.item;
+  byId('t-helpItemBgSub').textContent=ht.itemSub;
+  byId('helpSteps').innerHTML=ht.steps.map(s=>'<li>'+s+'</li>').join('');
+  byId('helpTitle').textContent=helpModal.classList.contains('topic') ? ht.item : ht.title;
+  const rp=REPORTS[l]||REPORTS.en;
+  byId('t-report').innerHTML=rp.pre+'<a href="'+GMAIL_URL+'" target="_blank" rel="noopener">'+rp.link+'</a>'+rp.post;
+  byId('t-support').innerHTML=HEART_SVG+'<span>'+(SUPPORT[l]||SUPPORT.en)+'</span>';
+  document.querySelectorAll('.flag').forEach(f=>f.classList.toggle('active', f.dataset.lang===l));
+  buildMapList(); draw();
+  try{ localStorage.setItem('mc_lang', l); }catch(e){}
+}
+
+buildLangBar();
+var savedLang='en'; try{ savedLang=localStorage.getItem('mc_lang')||'en'; }catch(e){}
+buildMapList(); resize(); loadMap(MAPS[0]); setLang('en');
+</script>
+</body>
+</html>
